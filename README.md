@@ -2,27 +2,18 @@
 
 [![build](https://github.com/captain-mayhem/htmltads/actions/workflows/build.yml/badge.svg)](https://github.com/captain-mayhem/htmltads/actions/workflows/build.yml)
 
-Unlike [tads-runner](https://github.com/captain-mayhem/tads-runner), which is licensed under GPL-2.0, the htmltads subfolder comes with a very restrictive license.
+The whole project is licensed under GPLv3. This is possible thanks
+to Michael J. Roberts who gave his permission to publish this project
+completely under the GPL license.
+Therefore, the old, more restrictive license terms of the HTML TADS
+freeware license no longer apply to HTML TADS.
 
-From the license file of htmltads:
-"This source code is distributed for the specific purpose of
-facilitating the creation of versions of TADS on various computers and
-operating systems. All other derivative works are prohibited without
-the written permission of the author.
-...
-If you port TADS to a new platform, the author does grant permission
-for you to distribute your ported version - I encourage it, in fact."
+This repository depends on [tads-runner](https://github.com/captain-mayhem/tads-runner), which is licensed under GPL-2.0
 
-Since my primary goal is only to recompile htmltads as a 64-bit executable running on a Windows 11 PC 
-with a modern compiler and a CMake buildsystem without changing the feature set of htmltads,
-this project is supposed to fall under the porting TADS exception.
-
-Another goal is porting the interpreter (htmlt3) to a platform independent version using
-GLFW/OpenGL/ImGui instead of Win32/GDI APIs. The working title is guit3; due to the scope
-and complexity of this port, it is developed in the separate
+The original htmlt3 interpreter is kept in this repository.
+A modernized, platform independent version using
+GLFW/OpenGL/ImGui instead of Win32/GDI APIs is available here:
 [guitads repository](https://github.com/captain-mayhem/guitads).
-Honoring Michael J. Robert's license of htmltads, the development of the interpreter
-guit3 cannot change the feature set of Html-TADS in any way.
 
 ## How to build
 
