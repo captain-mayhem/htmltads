@@ -5,6 +5,9 @@ add_library(docsearch SHARED
 	docsearch.h
 )
 
+# std::filesystem
+set_target_properties(docsearch PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
+
 generate_export_header(docsearch)
 
 target_sources(docsearch
