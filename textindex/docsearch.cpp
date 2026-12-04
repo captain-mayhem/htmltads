@@ -14,10 +14,22 @@
 #include <sstream>
 #include <string>
 #include <system_error>
+#include <thread>
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <commctrl.h>
+#endif
 
 namespace fs = std::filesystem;
 
@@ -484,10 +496,20 @@ std::vector<FileEntry> ScanFiles(const fs::path& root, const char* doc_dirs[], i
     return files;
 }
 
-void BuildIndex(const std::vector<FileEntry>& files, Index* idx) {
+/* receives the build's progress: the file being scanned, and how many are done */
+class BuildProgress {
+public:
+    virtual ~BuildProgress() {}
+    virtual void Scanning(const FileEntry& f, size_t done, size_t total) = 0;
+};
+
+void BuildIndex(const std::vector<FileEntry>& files, Index* idx, BuildProgress* progress) {
     // word -> (doc, positions) while building
     std::unordered_map<std::string, std::vector<std::pair<uint32_t, std::vector<uint32_t>>>> acc;
-    for (const FileEntry& f : files) {
+    for (size_t i = 0; i < files.size(); ++i) {
+        const FileEntry& f = files[i];
+        if (progress != 0)
+            progress->Scanning(f, i, files.size());
         std::string title, text;
         if (!LoadDocText(f.path, &title, &text))
             continue;
@@ -614,9 +636,10 @@ bool LoadIndexFile(const char* fname, Index* idx) {
     return true;
 }
 
-void SaveIndexFile(const char* fname, const Index& idx) {
+/* write the index file; returns false on failure */
+bool SaveIndexFile(const char* fname, const Index& idx) {
     if (fname == 0 || fname[0] == '\0')
-        return;
+        return false;
     std::string out(kMagic, sizeof(kMagic));
     PutVar(&out, idx.signature);
     PutVar(&out, idx.docs.size());
@@ -641,24 +664,250 @@ void SaveIndexFile(const char* fname, const Index& idx) {
     {
         std::ofstream f(tmp, std::ios::binary | std::ios::trunc);
         if (!f)
-            return;
+            return false;
         f.write(out.data(), out.size());
+        f.close();
         if (!f) {
-            f.close();
             fs::remove(tmp, ec);
-            return;
+            return false;
         }
     }
     fs::rename(tmp, dest, ec);
-    if (ec)
-        fs::remove(tmp, ec);
+    if (ec) {
+        std::error_code ec2;
+        fs::remove(tmp, ec2);
+        return false;
+    }
+    return true;
 }
 
-/* the index in use, kept between searches */
+/* ------------------------------------------------------------------------ */
+/*
+ *   User interface while building the index, as in the original
+ *   docsearch.dll: before the first build, ask whether to build it; while
+ *   building, show a window with the file being scanned; report a failed
+ *   build.  The original's messages are kept word for word.
+ */
+
+#ifdef _WIN32
+
+const char kUiCaption[] = "TADS Doc Search";
+
+const char kAskBuildText[] =
+    "Before the search engine can perform your query, it must perform a one-time scan of the "
+    "documentation to build an index.  This could take a few minutes, and the index file will "
+    "consume a few megabytes on your hard disk. Is it okay to proceed with this?";
+
+const char kBuildErrorText[] =
+    "The search engine ran into a problem building the index. This probably indicates either an "
+    "installation problem, or a bug in the search engine. You might try re-installing; if that "
+    "doesn't help, you might need to report this as a bug.\r\n\r\n"
+    "(Details from search engine: ";
+
+/* ask whether to build the index; returns true for yes */
+bool AskBuild() {
+    return MessageBoxA(0, kAskBuildText, kUiCaption, MB_YESNO | MB_ICONQUESTION | MB_TASKMODAL)
+        == IDYES;
+}
+
+void ShowBuildError(const std::string& details) {
+    std::string msg = kBuildErrorText + details + ")";
+    MessageBoxA(0, msg.c_str(), kUiCaption, MB_OK | MB_ICONERROR | MB_TASKMODAL);
+}
+
+/*
+ *   The "Building Index" window.  It runs its own thread, since the build
+ *   runs on the caller's thread without processing messages.  It has no
+ *   owner window: the dialog would disable its owner, which means sending
+ *   messages to the caller's thread, which is busy building (a deadlock when
+ *   the build ends and waits for the window to close).
+ */
+class ProgressWindow : public BuildProgress {
+public:
+    explicit ProgressWindow(size_t total) {
+        mState.total = total;
+        BuildTemplate();
+        mThread = std::thread([this]() {
+            INITCOMMONCONTROLSEX icc = {sizeof(icc), ICC_PROGRESS_CLASS};
+            InitCommonControlsEx(&icc);
+            HMODULE mod = 0;
+            GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS
+                    | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+                (LPCSTR)&DialogProc, &mod);
+            DialogBoxIndirectParamA(mod, (LPCDLGTEMPLATEA)mTemplate.data(), 0, DialogProc,
+                (LPARAM)&mState);
+        });
+    }
+
+    ~ProgressWindow() {
+        {
+            std::lock_guard<std::mutex> lock(mState.mutex);
+            mState.close = true;
+        }
+        mThread.join();
+    }
+
+    void Scanning(const FileEntry& f, size_t done, size_t total) override {
+        std::lock_guard<std::mutex> lock(mState.mutex);
+        mState.file = fs::path(f.path).make_preferred().string();
+        mState.done = done;
+        mState.total = total;
+        mState.changed = true;
+    }
+
+private:
+    static const int kIdFile = 102;
+    static const int kIdBar = 103;
+    static const UINT_PTR kTimer = 1;
+
+    /* shared between the building thread and the window's thread */
+    struct State {
+        std::mutex mutex;
+        std::string file;
+        size_t done = 0;
+        size_t total = 0;
+        bool changed = false;
+        bool close = false;
+    };
+
+    /* the window polls the state, so the building thread never waits for it */
+    static INT_PTR CALLBACK DialogProc(HWND dlg, UINT msg, WPARAM wparam, LPARAM lparam) {
+        State* st = (State*)GetWindowLongPtrA(dlg, DWLP_USER);
+        switch (msg) {
+        case WM_INITDIALOG:
+            SetWindowLongPtrA(dlg, DWLP_USER, lparam);
+            st = (State*)lparam;
+            {
+                std::lock_guard<std::mutex> lock(st->mutex);
+                SendDlgItemMessageA(dlg, kIdBar, PBM_SETRANGE32, 0, (LPARAM)st->total);
+            }
+            SetTimer(dlg, kTimer, 50, 0);
+            SetForegroundWindow(dlg);
+            return TRUE;
+        case WM_TIMER:
+            if (wparam == kTimer && st != 0) {
+                std::string file;
+                size_t done = 0;
+                size_t total = 0;
+                bool changed = false;
+                {
+                    std::lock_guard<std::mutex> lock(st->mutex);
+                    if (st->close) {
+                        KillTimer(dlg, kTimer);
+                        EndDialog(dlg, 0);
+                        return TRUE;
+                    }
+                    if (st->changed) {
+                        file = st->file;
+                        done = st->done;
+                        total = st->total;
+                        changed = true;
+                        st->changed = false;
+                    }
+                }
+                if (changed) {
+                    SetDlgItemTextA(dlg, kIdFile, file.c_str());
+                    SendDlgItemMessageA(dlg, kIdBar, PBM_SETRANGE32, 0, (LPARAM)total);
+                    SendDlgItemMessageA(dlg, kIdBar, PBM_SETPOS, (WPARAM)done, 0);
+                }
+            }
+            return TRUE;
+        case WM_CLOSE:
+            // the build can't be cancelled
+            return TRUE;
+        }
+        return FALSE;
+    }
+
+    /* the dialog template, in memory (the DLL has no resources) */
+    void Put(WORD w) { mTemplate.push_back(w); }
+    void PutDword(DWORD d) {
+        Put(LOWORD(d));
+        Put(HIWORD(d));
+    }
+    void PutStr(const char* s) {
+        for (; *s != '\0'; ++s)
+            Put((WORD)(unsigned char)*s);
+        Put(0);
+    }
+    void PutItem(DWORD style, short x, short y, short cx, short cy, WORD id, const char* cls,
+        WORD atom, const char* text) {
+        if (mTemplate.size() % 2 != 0)
+            Put(0);  // DWORD alignment
+        PutDword(style | WS_CHILD | WS_VISIBLE);
+        PutDword(0);
+        Put((WORD)x);
+        Put((WORD)y);
+        Put((WORD)cx);
+        Put((WORD)cy);
+        Put(id);
+        if (cls != 0) {
+            PutStr(cls);
+        } else {
+            Put(0xFFFF);
+            Put(atom);
+        }
+        PutStr(text);
+        Put(0);  // no creation data
+    }
+    void BuildTemplate() {
+        // the original's layout, with a progress bar in place of its animation
+        PutDword(WS_POPUP | WS_CAPTION | DS_MODALFRAME | DS_CENTER | DS_SETFONT);
+        PutDword(0);
+        Put(3);  // controls
+        Put(0);
+        Put(0);
+        Put(300);
+        Put(62);
+        Put(0);  // no menu
+        Put(0);  // default class
+        PutStr("Building Index");
+        Put(8);
+        PutStr("MS Shell Dlg");
+        const WORD kStatic = 0x0082;
+        PutItem(SS_LEFT, 10, 10, 280, 10, 0xFFFF, 0, kStatic, "Scanning File:");
+        PutItem(SS_LEFT | SS_NOPREFIX | SS_PATHELLIPSIS, 10, 22, 280, 10, kIdFile, 0, kStatic,
+            "Initializing");
+        PutItem(0, 10, 40, 280, 10, kIdBar, PROGRESS_CLASSA, 0, "");
+    }
+
+    State mState;
+    std::vector<WORD> mTemplate;
+    std::thread mThread;
+};
+
+std::unique_ptr<BuildProgress> ShowProgress(size_t total) {
+    return std::unique_ptr<BuildProgress>(new ProgressWindow(total));
+}
+
+#else
+
+bool AskBuild() {
+    return true;
+}
+
+void ShowBuildError(const std::string&) {}
+
+std::unique_ptr<BuildProgress> ShowProgress(size_t) {
+    return std::unique_ptr<BuildProgress>();
+}
+
+#endif
+
+/* ------------------------------------------------------------------------ */
+/*
+ *   The index in use, kept between searches
+ */
+
 std::mutex g_mutex;
 std::shared_ptr<Index> g_index;
 std::string g_index_root;
 
+/*
+ *   Get the index for the documentation, loading or building it as needed.
+ *   Returns null when there's no index: no documentation, the user declined
+ *   to build it, or the build failed.
+ */
 std::shared_ptr<Index> GetIndex(const char* indexfile, const fs::path& root, const char* doc_dirs[],
     int doc_dir_cnt) {
     uint64_t sig = 0;
@@ -668,10 +917,34 @@ std::shared_ptr<Index> GetIndex(const char* indexfile, const fs::path& root, con
         return g_index;
     auto idx = std::make_shared<Index>();
     if (!LoadIndexFile(indexfile, idx.get()) || idx->signature != sig) {
+        if (files.empty())
+            return std::shared_ptr<Index>();
+        // the first build takes a while, so ask first (as the original did);
+        // a rebuild for changed documentation just goes ahead
+        std::error_code ec;
+        bool have_file = indexfile != 0 && indexfile[0] != '\0' && fs::exists(indexfile, ec);
+        if (!have_file && !AskBuild())
+            return std::shared_ptr<Index>();
         idx = std::make_shared<Index>();
         idx->signature = sig;
-        BuildIndex(files, idx.get());
-        SaveIndexFile(indexfile, *idx);
+        std::string error;
+        {
+            std::unique_ptr<BuildProgress> progress = ShowProgress(files.size());
+            try {
+                BuildIndex(files, idx.get(), progress.get());
+            } catch (const std::exception& e) {
+                error = e.what();
+            } catch (...) {
+                error = "unknown error";
+            }
+        }
+        if (!error.empty()) {
+            ShowBuildError(error);
+            return std::shared_ptr<Index>();
+        }
+        // without the file, the index still serves this session's searches
+        if (!SaveIndexFile(indexfile, *idx))
+            ShowBuildError("error writing index file");
     }
     g_index = idx;
     g_index_root = root.string();
@@ -946,6 +1219,8 @@ docsearch_result_list docsearch_execute(int flags, const char* query, int* count
         fs::path root(dir);
         std::unique_ptr<docsearch_result_list_t> lst(new docsearch_result_list_t);
         lst->index = GetIndex(indexfile, root, doc_dirs, doc_dir_cnt);
+        if (!lst->index)
+            return 0;
         lst->root = dir;
         const Index& idx = *lst->index;
         double ndocs = (double)idx.docs.size();

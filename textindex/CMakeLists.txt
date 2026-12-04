@@ -8,6 +8,11 @@ add_library(docsearch SHARED
 # std::filesystem
 set_target_properties(docsearch PROPERTIES CXX_STANDARD 17 CXX_STANDARD_REQUIRED ON)
 
+# the index build's dialogs
+if(WIN32)
+	target_link_libraries(docsearch PRIVATE comctl32 user32)
+endif()
+
 generate_export_header(docsearch)
 
 target_sources(docsearch

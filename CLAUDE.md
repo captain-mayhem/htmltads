@@ -14,3 +14,4 @@ Only htmltads is tagged for releases: `dependencies.txt` pins the tads-runner co
 
 - `htmlt3` / `htmltdb3` (via `htmltdb3_tmp`) — the original Win32 runtime and debugger builds, defined in `htmltads/htmltads/CMakeLists.txt`; Windows-only, still fully native. `htmlt3` also has an Emscripten build (`htmltads/emscripten/`).
 - `tadsweb` — a separate Win32 ActiveX web-UI helper executable, also untouched.
+- `mksetup` / `tadssetup` (`mksetup/`, Windows-only) — a reimplementation of the original game installer builder, whose sources were never published: `mksetup.exe` (run by the Workbench's "Compile Installer"; same options file as the original) builds the game .exe with `maketrx32` and appends the files to `setupstub.dat` (target `tadssetup`), which is the setup wizard, and, copied as `TADSUINS.EXE`, the uninstaller. The data format is in `mksetup/instdata.h`. The installer requires administrator rights and links the C runtime and zlib's decompressor statically.

@@ -7,7 +7,10 @@
  *
  *   The first search builds an index of the documentation files and stores
  *   it in the index file; later searches load it from there, and rebuild it
- *   when the documentation files change.
+ *   when the documentation files change.  On Windows, as in the original
+ *   docsearch.dll, a search without an index file first asks whether to
+ *   build it (no results if the user declines), a window shows the build's
+ *   progress, and a failed build is reported in a message box.
  *
  *   Query syntax: words separated by spaces; a result must contain all of
  *   them.  A word also finds its simple English variants (plural, -ed, -ing
