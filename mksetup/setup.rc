@@ -1,0 +1,141 @@
+// The installer's dialogs, after the original TADS setup's layouts, with its
+// pictures from the HTML TADS sources (the uninstaller's own picture isn't
+// among them, so it shows the setup's).
+
+#include <windows.h>
+#include <commctrl.h>
+#include "setupres.h"
+
+LANGUAGE LANG_ENGLISH, SUBLANG_ENGLISH_US
+
+IDB_SIDE                BITMAP  "su_main.bmp"
+IDB_ARROW               BITMAP  "su_arrow.bmp"
+IDB_CHECK               BITMAP  "su_ck.bmp"
+
+// the picture on the wizard's pages, stretched to the control's size so it
+// scales with the display's DPI like the rest of the page
+#define SIDE_PICTURE  CONTROL IDB_SIDE, IDC_STATIC, "Static", SS_BITMAP | SS_REALSIZECONTROL, 2, 7, 82, 162
+
+// a step marker: the arrow or the check mark, set by the program
+#define STEP_MARK(id, x, y)  CONTROL "", id, "Static", SS_BITMAP | SS_REALSIZECONTROL | NOT WS_VISIBLE, x, y, 11, 10
+
+IDD_WELCOME DIALOGEX 0, 0, 315, 175
+STYLE DS_SETFONT | DS_SHELLFONT | WS_CHILD | WS_DISABLED | WS_CAPTION
+CAPTION "Welcome"
+FONT 8, "MS Shell Dlg"
+BEGIN
+    SIDE_PICTURE
+    LTEXT           "", IDC_TITLE, 91, 7, 215, 12
+    LTEXT           "", IDC_INTRO, 91, 24, 215, 26
+    LTEXT           "You can cancel Setup at any time by clicking Cancel.  Click Next to continue with Setup.",
+                    IDC_STATIC, 91, 54, 215, 18
+END
+
+IDD_LICENSE DIALOGEX 0, 0, 315, 175
+STYLE DS_SETFONT | DS_SHELLFONT | WS_CHILD | WS_DISABLED | WS_CAPTION
+CAPTION "Copyright Information"
+FONT 8, "MS Shell Dlg"
+BEGIN
+    LTEXT           "Please read the following Copyright and Software License information.",
+                    IDC_STATIC, 9, 7, 297, 10
+    EDITTEXT        IDC_TEXT, 8, 21, 298, 142,
+                    ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+END
+
+IDD_PROGDIR DIALOGEX 0, 0, 315, 175
+STYLE DS_SETFONT | DS_SHELLFONT | WS_CHILD | WS_DISABLED | WS_CAPTION
+CAPTION "Program Directory"
+FONT 8, "MS Shell Dlg"
+BEGIN
+    SIDE_PICTURE
+    LTEXT           "Setup will install application files in the folder shown below.",
+                    IDC_STATIC, 91, 7, 215, 9
+    LTEXT           "If you'd like to install files in a different folder, click Browse to select another folder.",
+                    IDC_STATIC, 91, 21, 215, 17
+    LTEXT           "To install files in this folder, click Next.", IDC_STATIC, 91, 43, 215, 9
+    GROUPBOX        "Destination Folder", IDC_STATIC, 91, 130, 215, 39
+    EDITTEXT        IDC_DIR, 98, 147, 146, 13, ES_AUTOHSCROLL | WS_TABSTOP
+    PUSHBUTTON      "B&rowse...", IDC_BROWSE, 250, 146, 50, 14
+END
+
+IDD_STARTMENU DIALOGEX 0, 0, 315, 175
+STYLE DS_SETFONT | DS_SHELLFONT | WS_CHILD | WS_DISABLED | WS_CAPTION
+CAPTION "Select Program Folder"
+FONT 8, "MS Shell Dlg"
+BEGIN
+    SIDE_PICTURE
+    LTEXT           "Setup will add program icons to the Start Menu folder shown below.  You can type a new folder name to create a folder, or select one from the list of existing folders.",
+                    IDC_STATIC, 91, 7, 215, 26
+    LTEXT           "&Start Menu Folder:", IDC_STATIC, 91, 38, 215, 10
+    EDITTEXT        IDC_FOLDER, 91, 50, 215, 13, ES_AUTOHSCROLL | WS_TABSTOP
+    LTEXT           "E&xisting Folders:", IDC_STATIC, 91, 68, 215, 10
+    LISTBOX         IDC_FOLDERS, 91, 80, 215, 76,
+                    LBS_SORT | LBS_NOINTEGRALHEIGHT | LBS_NOTIFY | WS_VSCROLL | WS_TABSTOP
+    AUTOCHECKBOX    "Create &Desktop Icon", IDC_DESKTOP, 91, 160, 150, 10, WS_TABSTOP
+END
+
+IDD_READY DIALOGEX 0, 0, 315, 175
+STYLE DS_SETFONT | DS_SHELLFONT | WS_CHILD | WS_DISABLED | WS_CAPTION
+CAPTION "Ready To Install"
+FONT 8, "MS Shell Dlg"
+BEGIN
+    SIDE_PICTURE
+    LTEXT           "Setup is now ready to start copying files to your computer.  If you want to review or change any settings, click Back.  If you are satisfied with the settings, click Next to begin installation.",
+                    IDC_STATIC, 91, 7, 215, 29
+    LTEXT           "&Current Settings:", IDC_STATIC, 91, 41, 215, 10
+    EDITTEXT        IDC_TEXT, 91, 54, 215, 109,
+                    ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL | WS_VSCROLL | WS_TABSTOP
+END
+
+IDD_PROGRESS DIALOGEX 0, 0, 315, 175
+STYLE DS_SETFONT | DS_SHELLFONT | WS_CHILD | WS_DISABLED | WS_CAPTION
+CAPTION "Setup Progress"
+FONT 8, "MS Shell Dlg"
+BEGIN
+    SIDE_PICTURE
+    LTEXT           "Setup is now performing these steps:", IDC_STATIC, 95, 15, 211, 11
+    STEP_MARK(IDC_STEP1 + 0, 110, 30)
+    LTEXT           "Copying files onto your hard disk", IDC_LABEL1 + 0, 124, 31, 182, 10
+    STEP_MARK(IDC_STEP1 + 1, 110, 44)
+    LTEXT           "Adding Start Menu items", IDC_LABEL1 + 1, 124, 45, 182, 10
+    STEP_MARK(IDC_STEP1 + 2, 110, 58)
+    LTEXT           "Creating Explorer file associations", IDC_LABEL1 + 2, 124, 59, 182, 10
+    STEP_MARK(IDC_STEP1 + 3, 110, 72)
+    LTEXT           "Saving uninstall information", IDC_LABEL1 + 3, 124, 73, 182, 10
+    LTEXT           "", IDC_STATUS, 95, 112, 211, 10, SS_PATHELLIPSIS | SS_NOPREFIX
+    CONTROL         "", IDC_PROGRESS, PROGRESS_CLASS, 0, 95, 124, 211, 12
+    LTEXT           "Setup was successful!  Click Finish to exit Setup.", IDC_DONE, 95, 146, 211, 18, NOT WS_VISIBLE
+END
+
+IDD_EXIT DIALOGEX 0, 0, 263, 71
+STYLE DS_SETFONT | DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION
+CAPTION "Exit Setup"
+FONT 8, "MS Shell Dlg"
+BEGIN
+    LTEXT           "Setup has not yet copied any files to your computer.  If you exit Setup now, this application will not be installed.",
+                    IDC_STATIC, 10, 15, 243, 20
+    PUSHBUTTON      "E&xit", IDC_EXIT, 86, 50, 50, 14
+    DEFPUSHBUTTON   "&Resume", IDC_RESUME, 144, 50, 50, 14
+END
+
+IDD_UNINSTALL DIALOGEX 0, 0, 313, 202
+STYLE DS_SETFONT | DS_SHELLFONT | DS_MODALFRAME | DS_CENTER | WS_POPUP | WS_CAPTION
+CAPTION "Remove Application"
+FONT 8, "MS Shell Dlg"
+BEGIN
+    CONTROL         IDB_SIDE, IDC_STATIC, "Static", SS_BITMAP | SS_REALSIZECONTROL, 7, 7, 82, 161
+    LTEXT           "", IDC_INTRO, 97, 17, 209, 17
+    STEP_MARK(IDC_STEP1 + 0, 121, 45)
+    LTEXT           "Application files", IDC_LABEL1 + 0, 137, 46, 169, 9
+    STEP_MARK(IDC_STEP1 + 1, 121, 59)
+    LTEXT           "Start menu icons", IDC_LABEL1 + 1, 137, 60, 169, 9
+    STEP_MARK(IDC_STEP1 + 2, 121, 73)
+    LTEXT           "Application directories", IDC_LABEL1 + 2, 137, 74, 169, 9
+    STEP_MARK(IDC_STEP1 + 3, 121, 87)
+    LTEXT           "Start menu folders", IDC_LABEL1 + 3, 137, 88, 169, 9
+    STEP_MARK(IDC_STEP1 + 4, 121, 101)
+    LTEXT           "Registry entries", IDC_LABEL1 + 4, 137, 102, 169, 9
+    LTEXT           "", IDC_DONE, 97, 143, 209, 17
+    CONTROL         "", IDC_STATIC, "Static", SS_ETCHEDHORZ, 7, 175, 299, 1
+    DEFPUSHBUTTON   "OK", IDOK, 256, 181, 50, 14, WS_DISABLED
+END

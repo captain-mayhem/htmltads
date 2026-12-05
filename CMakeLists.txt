@@ -32,7 +32,7 @@ if (NOT TARGET MNG::MNG)
 endif()
 
 # libogg/libvorbis back htmlt3's Ogg Vorbis audio decoder (win32/tadsvorb.cpp).
-# textindex/scintilla are Workbench-only and stay Windows-only.
+# textindex/mksetup/scintilla are Workbench-only and stay Windows-only.
 if (NOT TARGET Ogg::ogg)
 	add_subdirectory(libogg)
 endif()
@@ -42,6 +42,7 @@ endif()
 
 if (WIN32)
 	add_subdirectory(textindex)
+	add_subdirectory(mksetup)
 	add_subdirectory(scintilla)
 endif()
 
